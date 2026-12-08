@@ -8,6 +8,8 @@
 /// V2 : gestion des contacts (clefs publiques des correspondants)
 ///   listcontacts, addcontact, modifycontact, addkeys, rmcontact
 ///   + crypt, rmkeys, show acceptent "contact/clef"
+/// V1.2 (phase 4) : signatures
+///   digest, signtext, verifysign, signcrypt, verifyuncrypt, certify, revoke
 
 #include <sys/stat.h>   // chmod
 #include "interprete.h"
@@ -113,7 +115,7 @@ static int chercher_cle_contact(const contact_t *c, const char *id){
 /// trouve une clef publique de type "type" 
 static int trouver_cle_publique(const trousseau_t *t, const char *ref, const char *type, rsaKey_t *pub){
     char copie[2 * TAILLE_ID];
-    copier(copie, ref, sizeof copie);
+    copier(copie, ref, sizeof(copie));
     char *barre = strchr(copie, '/');
 
     // cas "contact/clef"
@@ -271,7 +273,7 @@ int charger_trousseau(trousseau_t *t, const char *fichier, const char *mot_de_pa
 
     if (ok == 1){
         trousseau_t lu;
-        memcpy(&lu, contenu + TAILLE_VERIF, sizeof lu);
+        memcpy(&lu, contenu + TAILLE_VERIF, sizeof(lu));
         // verifier que les compteurs sont coherents avant de remplacer le trousseau
         if (lu.nb_cles < 0 || lu.nb_cles > MAX_CLES || lu.nb_contacts < 0 || lu.nb_contacts > MAX_CONTACTS){
             printf("%s : fichier de sauvegarde abime\n", fichier);
@@ -298,6 +300,15 @@ static int cmd_help(void){
            "  uncrypt <fileIn> <fileOut> <keyid>  dechiffre avec une de mes clefs\n"
            "  bin-2b64 <fileIn> <fileOut>         binaire -> base64\n"
            "  b64-2bin <fileIn> <fileOut>         base64 -> binaire\n"
+           "Signatures (phase 4) :\n"
+           "  digest <fileIn>                     affiche le SHA-256 d'un fichier\n"
+           "  signtext <fileIn> <keyid> <fileOut> signe (clef sign), signature en base64\n"
+           "  verifysign <fileIn> <fileSign> <id> verifie (keyid, contact ou contact/clef)\n"
+           "  signcrypt <fileIn> <keyid> <dest> <fileOut>\n"
+           "                                      digest chiffre pour dest puis signe\n"
+           "  verifyuncrypt <fileIn> <fileSign> <signataire> <keyid>\n"
+           "                                      verifie puis dechiffre le digest\n"
+           "  certify <keyid> / revoke <keyid>    requete a l'autorite de certification\n"
            "Contacts :\n"
            "  addcontact <id>                     ajoute un contact\n"
            "  modifycontact <id>                  modifie un contact\n"
@@ -357,7 +368,7 @@ static int cmd_listkeys(const trousseau_t *t, char *id){
 // rmkeys <keyid>  ou  rmkeys <contact>/<clef>
 static int cmd_rmkeys(trousseau_t *t, char *ref){
     char copie[2 * TAILLE_ID];
-    copier(copie, ref, sizeof copie);
+    copier(copie, ref, sizeof(copie));
     char *barre = strchr(copie, '/');
 
     // clef d'un contact (V2) : on ne supprime que celle-la
@@ -465,7 +476,7 @@ static int cmd_show(const trousseau_t *t, int nb_mots, char **mots){
     // clef d'un contact : seulement la clef publique
     if (strchr(ref, '/') != NULL){
         char copie[2 * TAILLE_ID];
-        copier(copie, ref, sizeof copie);
+        copier(copie, ref, sizeof(copie));
         char *barre = strchr(copie, '/');
         *barre = '\0';
         int ic = chercher_contact(t, copie);
@@ -506,7 +517,7 @@ static int cmd_save_load(trousseau_t *t, int sauver, char *fichier, FILE *entree
         fichier = FICHIER_DEFAUT;
     }
     char mdp[128];
-    if (lire_ligne(entree, "Mot de passe : ", mdp, sizeof mdp) == 0 || strlen(mdp) == 0){
+    if (lire_ligne(entree, "Mot de passe : ", mdp, sizeof(mdp)) == 0 || strlen(mdp) == 0){
         printf("Mot de passe vide : abandon\n");
         return COMMANDE_ERREUR;
     }
@@ -521,6 +532,156 @@ static int cmd_save_load(trousseau_t *t, int sauver, char *fichier, FILE *entree
         }
         printf("Trousseau charge depuis %s (%d clef(s), %d contact(s))\n", fichier, t->nb_cles, t->nb_contacts);
     }
+    return COMMANDE_OK;
+}
+
+//Commandes V1.2 (signatures, phase 4) :
+
+// cherche une clef de l'utilisateur d'un type donne (message d'erreur sinon)
+static int cle_utilisateur(const trousseau_t *t, const char *id, const char *type){
+    int i = chercher_cle(t, id);
+    if (i < 0){
+        printf("Clef inconnue : %s (il faut une de vos clefs)\n", id);
+        return -1;
+    }
+    if (strcmp(t->cles[i].type, type) != 0){
+        printf("La clef %s doit etre de type %s\n", id, type);
+        return -1;
+    }
+    return i;
+}
+
+// digest <fileIn> : affiche le SHA-256 d'un fichier (clair ou chiffre)
+static int cmd_digest(char *in){
+    uint8_t digest[TAILLE_DIGEST];
+    char hex[TAILLE_DIGEST_HEX];
+    if (digest_fichier(in, digest) == 0){
+        return COMMANDE_ERREUR;
+    }
+    digest_vers_hex(digest, hex);
+    printf("SHA-256(%s) = %s\n", in, hex);
+    return COMMANDE_OK;
+}
+
+// signtext <fileIn> <keyid> <fileOut> : signe avec ma clef privee de signature
+static int cmd_signtext(const trousseau_t *t, char *in, char *id, char *out){
+    int i = cle_utilisateur(t, id, "sign");
+    if (i < 0){
+        return COMMANDE_ERREUR;
+    }
+    if (signer_fichier(in, t->cles[i].cles.privKey, out) == 0){
+        printf("Signature impossible\n");
+        return COMMANDE_ERREUR;
+    }
+    printf("%s signe avec %s : signature (base64) dans %s\n", in, id, out);
+    return COMMANDE_OK;
+}
+
+// verifysign <fileIn> <fileSign> <keyid | contact | contact/clef>
+static int cmd_verifysign(const trousseau_t *t, char *in, char *sig, char *ref){
+    rsaKey_t pub;
+    if (trouver_cle_publique(t, ref, "sign", &pub) == 0){
+        return COMMANDE_ERREUR;
+    }
+    int r = verifier_signature_fichier(in, sig, pub);
+    if (r == SIG_VALIDE){
+        printf("Signature VALIDE : %s a bien ete signe par %s et n'a pas ete modifie\n", in, ref);
+        return COMMANDE_OK;
+    }
+    if (r == SIG_INVALIDE){
+        printf("Signature INVALIDE : document modifie ou mauvais signataire\n");
+    }
+    return COMMANDE_ERREUR;
+}
+
+// signcrypt <fileIn> <keyid sign> <destinataire> <fileOut> :
+// digest chiffre avec la clef crypt du destinataire, puis signe avec ma clef sign
+static int cmd_signcrypt(const trousseau_t *t, char *in, char *id, char *dest, char *out){
+    int i = cle_utilisateur(t, id, "sign");
+    if (i < 0){
+        return COMMANDE_ERREUR;
+    }
+    rsaKey_t pubDest;
+    if (trouver_cle_publique(t, dest, "crypt", &pubDest) == 0){
+        return COMMANDE_ERREUR;
+    }
+    if (signer_chiffrer_fichier(in, t->cles[i].cles.privKey, pubDest, out) == 0){
+        printf("Signature impossible\n");
+        return COMMANDE_ERREUR;
+    }
+    printf("Digest de %s chiffre pour %s et signe avec %s dans %s\n", in, dest, id, out);
+    return COMMANDE_OK;
+}
+
+// verifyuncrypt <fileIn> <fileSign> <signataire> <ma clef crypt>
+static int cmd_verifyuncrypt(const trousseau_t *t, char *in, char *sig, char *signataire, char *id){
+    rsaKey_t pubSign;
+    if (trouver_cle_publique(t, signataire, "sign", &pubSign) == 0){
+        return COMMANDE_ERREUR;
+    }
+    int i = cle_utilisateur(t, id, "crypt");
+    if (i < 0){
+        return COMMANDE_ERREUR;
+    }
+    int r = verifier_dechiffrer_fichier(in, sig, pubSign, t->cles[i].cles.privKey);
+    if (r == SIG_VALIDE){
+        printf("Signature VALIDE et digest dechiffre identique : %s est authentique\n", in);
+        return COMMANDE_OK;
+    }
+    if (r == SIG_DIGEST_DIFF){
+        printf("Signature authentique mais le document a ete MODIFIE\n");
+    } else if (r == SIG_INVALIDE){
+        printf("Signature INVALIDE (mauvais signataire, ou digest non chiffre pour %s)\n", id);
+    }
+    return COMMANDE_ERREUR;
+}
+
+// certify <keyid> / revoke <keyid> : requete ecrite dans FICHIER_REQUETES pour l'autorite
+// de certification (programme bc, phase 5). Une ligne :
+//   CODE;identite;keyid;clef publique en base64;date
+// CODE = NCK/RCK (clef de chiffrement) ou NSK/RSK (clef de signature)
+static int cmd_certify(const trousseau_t *t, char *id, int revocation, FILE *entree){
+    int i = chercher_cle(t, id);
+    if (i < 0){
+        printf("Clef inconnue : %s\n", id);
+        return COMMANDE_ERREUR;
+    }
+    // code de l'evenement : N = nouvelle clef, R = revocation ; C = chiffrement, S = signature
+    const char *code;
+    if (strcmp(t->cles[i].type, "crypt") == 0){
+        if (revocation){
+            code = "RCK";
+        } else {
+            code = "NCK";
+        }
+    } else {
+        if (revocation){
+            code = "RSK";
+        } else {
+            code = "NSK";
+        }
+    }
+    char cle[TAILLE_CLE_B64];
+    if (cle_vers_base64(t->cles[i].cles.pubKey, cle, sizeof(cle)) == 0){
+        return COMMANDE_ERREUR;
+    }
+    char identite[TAILLE_NOM];
+    if (lire_ligne(entree, "Identite (email) : ", identite, sizeof(identite)) == 0
+        || strlen(identite) == 0 || strchr(identite, ';') != NULL){
+        printf("Identite invalide (non vide, sans ';')\n");
+        return COMMANDE_ERREUR;
+    }
+    FILE *f = fopen(FICHIER_REQUETES, "a");
+    if (f == NULL){
+        perror(FICHIER_REQUETES);
+        return COMMANDE_ERREUR;
+    }
+    fprintf(f, "%s;%s;%s;%s;%ld\n", code, identite, id, cle, (long)time(NULL));
+    if (fclose(f) != 0){
+        perror(FICHIER_REQUETES);
+        return COMMANDE_ERREUR;
+    }
+    printf("Requete %s pour la clef %s envoyee a l'autorite (%s)\n", code, id, FICHIER_REQUETES);
     return COMMANDE_OK;
 }
 
@@ -574,18 +735,18 @@ static int cmd_addcontact(trousseau_t *t, char *id, FILE *entree){
         return COMMANDE_ERREUR;
     }
     contact_t *c = &t->contacts[t->nb_contacts];
-    memset(c, 0, sizeof *c);
+    memset(c, 0, sizeof(*c));
     copier(c->id, id, TAILLE_ID);
 
     // menu de saisie
     char ligne[TAILLE_COMMENTAIRE];
-    if (lire_ligne(entree, "Nom : ", ligne, sizeof ligne) == 1){
+    if (lire_ligne(entree, "Nom : ", ligne, sizeof(ligne)) == 1){
         copier(c->nom, ligne, TAILLE_NOM);
     }
-    if (lire_ligne(entree, "Prenom : ", ligne, sizeof ligne) == 1){
+    if (lire_ligne(entree, "Prenom : ", ligne, sizeof(ligne)) == 1){
         copier(c->prenom, ligne, TAILLE_NOM);
     }
-    if (lire_ligne(entree, "Commentaire : ", ligne, sizeof ligne) == 1){
+    if (lire_ligne(entree, "Commentaire : ", ligne, sizeof(ligne)) == 1){
         copier(c->commentaire, ligne, TAILLE_COMMENTAIRE);
     }
     t->nb_contacts++;
@@ -607,11 +768,11 @@ static int cmd_modifycontact(trousseau_t *t, char *id, FILE *entree){
     while (1){
         afficher_contact(c);
         printf("1. nom  2. prenom  3. commentaire  0. terminer\n");
-        if (lire_ligne(entree, "Choix : ", choix, sizeof choix) == 0 || strcmp(choix, "0") == 0){
+        if (lire_ligne(entree, "Choix : ", choix, sizeof(choix)) == 0 || strcmp(choix, "0") == 0){
             return COMMANDE_OK;
         }
         if (strcmp(choix, "1") == 0 || strcmp(choix, "2") == 0 || strcmp(choix, "3") == 0){
-            if (lire_ligne(entree, "Nouvelle valeur : ", ligne, sizeof ligne) == 0){
+            if (lire_ligne(entree, "Nouvelle valeur : ", ligne, sizeof(ligne)) == 0){
                 return COMMANDE_OK;
             }
             if (strcmp(choix, "1") == 0){
@@ -643,17 +804,17 @@ static int cmd_addkeys(trousseau_t *t, char *texte, FILE *entree){
     char id[TAILLE_ID + 16];
     char type[TAILLE_TYPE + 16];
     char fichier[256];
-    if (lire_ligne(entree, "Identificateur de la clef : ", id, sizeof id) == 0 || id_valide(id) == 0){
+    if (lire_ligne(entree, "Identificateur de la clef : ", id, sizeof(id)) == 0 || id_valide(id) == 0){
         return COMMANDE_ERREUR;
     }
     if (chercher_cle_contact(c, id) >= 0){
         printf("Le contact %s a deja une clef %s\n", c->id, id);
         return COMMANDE_ERREUR;
     }
-    if (lire_ligne(entree, "Type (crypt/sign) : ", type, sizeof type) == 0 || type_valide(type) == 0){
+    if (lire_ligne(entree, "Type (crypt/sign) : ", type, sizeof(type)) == 0 || type_valide(type) == 0){
         return COMMANDE_ERREUR;
     }
-    if (lire_ligne(entree, "Fichier de la clef publique : ", fichier, sizeof fichier) == 0){
+    if (lire_ligne(entree, "Fichier de la clef publique : ", fichier, sizeof(fichier)) == 0){
         return COMMANDE_ERREUR;
     }
 
@@ -686,7 +847,7 @@ static int cmd_rmcontact(trousseau_t *t, char *id){
 //Interprete :
 
 void init_trousseau(trousseau_t *t){
-    memset(t, 0, sizeof *t);
+    memset(t, 0, sizeof(*t));
 }
 
 // verifie le nombre de mots d'une commande
@@ -800,6 +961,31 @@ int executer_commande(trousseau_t *t, char *ligne, FILE *entree){
         return cmd_rmcontact(t, mots[1]);
     }
 
+    if (strcmp(cmd, "digest") == 0){
+        if (verifier_nb(nb, 2, 2, "digest <fileIn>") == 0) return COMMANDE_ERREUR;
+        return cmd_digest(mots[1]);
+    }
+    if (strcmp(cmd, "signtext") == 0){
+        if (verifier_nb(nb, 4, 4, "signtext <fileIn> <keyid> <fileOut>") == 0) return COMMANDE_ERREUR;
+        return cmd_signtext(t, mots[1], mots[2], mots[3]);
+    }
+    if (strcmp(cmd, "verifysign") == 0){
+        if (verifier_nb(nb, 4, 4, "verifysign <fileIn> <fileSign> <keyid>") == 0) return COMMANDE_ERREUR;
+        return cmd_verifysign(t, mots[1], mots[2], mots[3]);
+    }
+    if (strcmp(cmd, "signcrypt") == 0){
+        if (verifier_nb(nb, 5, 5, "signcrypt <fileIn> <keyid sign> <destinataire> <fileOut>") == 0) return COMMANDE_ERREUR;
+        return cmd_signcrypt(t, mots[1], mots[2], mots[3], mots[4]);
+    }
+    if (strcmp(cmd, "verifyuncrypt") == 0){
+        if (verifier_nb(nb, 5, 5, "verifyuncrypt <fileIn> <fileSign> <signataire> <keyid crypt>") == 0) return COMMANDE_ERREUR;
+        return cmd_verifyuncrypt(t, mots[1], mots[2], mots[3], mots[4]);
+    }
+    if (strcmp(cmd, "certify") == 0 || strcmp(cmd, "revoke") == 0){
+        if (verifier_nb(nb, 2, 2, "certify|revoke <keyid>") == 0) return COMMANDE_ERREUR;
+        return cmd_certify(t, mots[1], strcmp(cmd, "revoke") == 0, entree);
+    }
+
     printf("Commande inconnue : %s (tapez help)\n", cmd);
     return COMMANDE_ERREUR;
 }
@@ -808,7 +994,7 @@ int executer_commande(trousseau_t *t, char *ligne, FILE *entree){
 void lancer_interprete(trousseau_t *t, FILE *entree){
     char ligne[512];
     printf("DIYPG - tapez help pour la liste des commandes\n");
-    while (lire_ligne(entree, "diypg> ", ligne, sizeof ligne) == 1){
+    while (lire_ligne(entree, "diypg> ", ligne, sizeof(ligne)) == 1){
         if (executer_commande(t, ligne, entree) == COMMANDE_QUITTER){
             return;
         }

@@ -110,7 +110,7 @@ static void test_fichiers(void){
     verifier(chiffrer_fichier("t_clair.txt", "t_chiffre.bin", kp.pubKey) == 1, "chiffrement du fichier");
     verifier(dechiffrer_fichier("t_chiffre.bin", "t_dechiffre.txt", kp.privKey) == 1, "dechiffrement du fichier");
 
-    lire_texte("t_dechiffre.txt", relu, sizeof relu);
+    lire_texte("t_dechiffre.txt", relu, sizeof(relu));
     verifier(strcmp(relu, texte) == 0, "le fichier dechiffre est identique a l'original");
 
     remove("t_clair.txt");
@@ -153,12 +153,18 @@ static void test_base64(void){
     ecrire_texte("t_b64_src.txt", "Hi!");
     fichier_vers_base64("t_b64_src.txt", "t_b64.b64");
     char relu[100];
-    lire_texte("t_b64.b64", relu, sizeof relu);
+    lire_texte("t_b64.b64", relu, sizeof(relu));
     verifier(strcmp(relu, "SGkh") == 0, "fichier -> fichier base64 (\"SGkh\")");
 
     base64_vers_fichier("t_b64.b64", "t_b64_dst.txt");
-    lire_texte("t_b64_dst.txt", relu, sizeof relu);
+    lire_texte("t_b64_dst.txt", relu, sizeof(relu));
     verifier(strcmp(relu, "Hi!") == 0, "fichier base64 -> fichier (\"Hi!\")");
+
+    // un base64 coupe en plusieurs lignes (format de bin-2b64 a partir de la phase 2)
+    ecrire_texte("t_b64.b64", "SG\nkh\n");
+    base64_vers_fichier("t_b64.b64", "t_b64_dst.txt");
+    lire_texte("t_b64_dst.txt", relu, sizeof(relu));
+    verifier(strcmp(relu, "Hi!") == 0, "base64 coupe en lignes -> fichier (\"Hi!\")");
 
     remove("t_b64_src.txt");
     remove("t_b64.b64");
@@ -177,11 +183,11 @@ static void test_base64(void){
     // AJOUT : une paire de clefs -> base64 -> paire de clefs
     keyPair_t kp, kp2;
     genKeysSures(&kp.pubKey, &kp.privKey, max_prime_tests);
-    e = base64_encode((const unsigned char *)&kp, sizeof kp, &taille);
+    e = base64_encode((const unsigned char *)&kp, sizeof(kp), &taille);
     d = base64_decode(e, taille, &taille);
-    int cles_ok = (d != NULL && taille == sizeof kp);
+    int cles_ok = (d != NULL && taille == sizeof(kp));
     if (cles_ok){
-        memcpy(&kp2, d, sizeof kp2);
+        memcpy(&kp2, d, sizeof(kp2));
         cles_ok = kp.pubKey.E == kp2.pubKey.E && kp.pubKey.N == kp2.pubKey.N
                && kp.privKey.E == kp2.privKey.E && kp.privKey.N == kp2.privKey.N;
     }
@@ -209,6 +215,11 @@ int lancer_tous_les_tests(uint64_t max_prime){
     test_octets();
     test_fichiers();
     test_base64();
-    printf("\n%s (%d test(s) en echec)\n", nb_ko == 0 ? "TOUT EST OK" : "ECHEC", nb_ko); // Print final des tests !
+    // bilan final des tests
+    if (nb_ko == 0){
+        printf("\nTOUT EST OK (0 test(s) en echec)\n");
+    } else {
+        printf("\nECHEC (%d test(s) en echec)\n", nb_ko);
+    }
     return nb_ko;
 }

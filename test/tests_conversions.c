@@ -77,7 +77,7 @@ static int fichiers_identiques(const char *a, const char *b){
 /// verifie que toutes les lignes d'un fichier base64 font 76 caracteres, sauf la derniere
 static int lignes_de_76(const char *fichier){
     char texte[20000];
-    lire_texte(fichier, texte, sizeof texte);
+    lire_texte(fichier, texte, sizeof(texte));
     char *ligne = strtok(texte, "\n");
     int ok = 1;
     while (ligne != NULL){
@@ -118,7 +118,7 @@ static void test_fichiers(void){
     // meme resultat que la commande du sujet : echo -n 'Hi!' | base64
     ecrire_texte("tc_bin", "Hi!");
     verifier(binaire_vers_base64("tc_bin", "tc_b64") == 1, "binaire_vers_base64 (\"Hi!\")");
-    lire_texte("tc_b64", texte, sizeof texte);
+    lire_texte("tc_b64", texte, sizeof(texte));
     verifier(strcmp(texte, "SGkh\n") == 0, "\"Hi!\" -> \"SGkh\" comme la commande base64");
 
     // 57 octets -> exactement une ligne de 76 caracteres ; 114 octets -> deux lignes
@@ -148,7 +148,7 @@ static void test_fichiers(void){
     // texte copie depuis un mail : retours a la ligne Windows, espaces, lignes coupees ailleurs
     ecrire_texte("tc_b64", "  SGVs\r\nbG8g\r\n  ZOlk\r\n\r\n");
     verifier(base64_vers_binaire("tc_b64", "tc_bin2") == 1, "base64 avec \\r\\n, espaces et lignes vides accepte");
-    lire_texte("tc_bin2", texte, sizeof texte);
+    lire_texte("tc_bin2", texte, sizeof(texte));
     verifier(taille_fichier("tc_bin2") == 9 && memcmp(texte, "Hello d\xe9" "d", 9) == 0, "contenu decode correct (9 octets)");
 
     // erreurs
@@ -171,15 +171,15 @@ static void test_cles(void){
     rsaKey_t relue;
 
     char texte[TAILLE_CLE_B64];
-    verifier(cle_vers_base64(pub, texte, sizeof texte) == 1 && strlen(texte) == 24, "clef -> base64 de 24 caracteres");
+    verifier(cle_vers_base64(pub, texte, sizeof(texte)) == 1 && strlen(texte) == 24, "clef -> base64 de 24 caracteres");
     verifier(base64_vers_cle(texte, &relue) == 1 && relue.E == pub.E && relue.N == pub.N, "base64 -> clef identique");
 
     char avec_espaces[64];
-    snprintf(avec_espaces, sizeof avec_espaces, " %.12s\r\n%s \n", texte, texte + 12);
+    snprintf(avec_espaces, sizeof(avec_espaces), " %.12s\r\n%s \n", texte, texte + 12);
     verifier(base64_vers_cle(avec_espaces, &relue) == 1 && relue.N == pub.N, "clef coupee en deux lignes acceptee");
 
     char petit[10];
-    verifier(cle_vers_base64(pub, petit, sizeof petit) == 0, "tableau trop petit refuse");
+    verifier(cle_vers_base64(pub, petit, sizeof(petit)) == 0, "tableau trop petit refuse");
     verifier(base64_vers_cle("SGkh", &relue) == 0, "texte trop court refuse");
     verifier(base64_vers_cle("AQAB#AAAAABBkb4qjh68Cg==", &relue) == 0, "caractere invalide refuse");
 
@@ -203,13 +203,13 @@ static void test_cles(void){
     // fichier copie depuis un mail : lignes en plus, citation "> ", fins de ligne Windows
     char lu[256];
     char mail[512];
-    lire_texte("tc_pub.txt", lu, sizeof lu);
+    lire_texte("tc_pub.txt", lu, sizeof(lu));
     char *l2 = strchr(lu, '\n') + 1;            // ligne "cle : ..."
     char *l3 = strchr(l2, '\n') + 1;            // ligne "empreinte : ..."
     *(l2 - 1) = '\0';
     *(l3 - 1) = '\0';
     l3[strcspn(l3, "\n")] = '\0';
-    snprintf(mail, sizeof mail, "Salut, voici ma clef :\r\n\r\n> %s\r\n> %s\r\n> %s\r\n\r\nA plus\r\n", lu, l2, l3);
+    snprintf(mail, sizeof(mail), "Salut, voici ma clef :\r\n\r\n> %s\r\n> %s\r\n> %s\r\n\r\nA plus\r\n", lu, l2, l3);
     ecrire_texte("tc_pub.txt", mail);
     verifier(charger_cle_publique("tc_pub.txt", &relue) == 1 && relue.N == pub.N, "clef copiee dans un mail (citation, \\r\\n) acceptee");
 

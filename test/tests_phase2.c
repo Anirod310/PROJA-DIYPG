@@ -1,14 +1,3 @@
-/**
- * \file tests_phase2.c
- * \brief Banc de tests unitaires et d'intégration pour la Phase 2 (DIYPG / RSA).
- * \details Validation de l'arithmétique multiprécision (libgmp), de la génération
- *          des bi-clefs RSA, du découpage et chiffrement par blocs de 4 octets,
- *          des I/O binaires, de l'encodage Base64 et des formats d'export.
- *
- * \author Étudiant L3 Informatique
- * \date Novembre 2026
- */
-
 /// \file tests_phase2.c
 /// \brief tests de la phase 2 : GMP, blocs de 4 octets, fichiers, echange des clefs publiques
 /// un test = une verification affichee ([OK] ou [KO])
@@ -17,17 +6,11 @@
 
 FILE *logfp;   // utilise par les fonctions fournies
 
-/* -------------------------------------------------------------------------- */
-/*                     Compteurs et métriques de test                         */
-/* -------------------------------------------------------------------------- */
+//Compteurs :
 static int nb_tests = 0;
 static int nb_ko = 0;
 
-/**
- * \brief Évalue une assertion et met à jour le bilan des tests.
- * \param condition Prédicat booléen (1 si succès, 0 sinon).
- * \param nom Libellé descriptif du test unitaire.
- */
+/// affiche [OK] ou [KO] selon la condition et compte les echecs
 static void verifier(int condition, const char *nom){
     nb_tests++;
     if (condition){
@@ -38,9 +21,7 @@ static void verifier(int condition, const char *nom){
     }
 }
 
-/* -------------------------------------------------------------------------- */
-/*                       Utilitaires de manipulation I/O                      */
-/* -------------------------------------------------------------------------- */
+//Outils :
 
 /// ecrit n octets dans un fichier
 static void ecrire_octets(const char *fichier, const uint8_t *octets, size_t n){
@@ -84,14 +65,9 @@ static int fichiers_identiques(const char *a, const char *b){
     return ok;
 }
 
-/* -------------------------------------------------------------------------- */
-/*                          Suites de tests unitaires                         */
-/* -------------------------------------------------------------------------- */
+//Tests :
 
-/**
- * \brief Vérification de l'exponentiation modulaire GMP vs uint64_t.
- * \note Valide l'absence d'overflow 64 bits sur les calculs en grand modulo.
- */
+/// puissance modulaire avec GMP : meme resultat qu'avec uint64_t, et pas de depassement
 static void test_gmp(void){
     printf("\n--- GMP ---\n");
     mpz_t res;
@@ -131,10 +107,7 @@ static void test_gmp(void){
     mpz_clear(res);
 }
 
-/**
- * \brief Validation de la génération de clés RSA GMP (genKeysGMP).
- * \note Vérifie les bornes sur p et q ainsi que la composition du module N = p * q.
- */
+/// generation des clefs avec GMP : bornes de p et q, N = p * q
 static void test_cles(void){
     printf("\n--- clefs ---\n");
     rsaKey_t pub, priv;
@@ -163,10 +136,7 @@ static void test_cles(void){
     verifier(genKeysGMP(&pub, &priv, MIN_PRIME_GMP) == 1 && pub.N > UINT32_MAX, "plus petite borne acceptee (70000) : N > 2^32");
 }
 
-/**
- * \brief Test du chiffrement/déchiffrement par bloc de 32 bits (4 octets).
- * \note Assure la bijection m = D(E(m)) pour tout m dans [0, 2^32 - 1].
- */
+/// chiffrer puis dechiffrer un bloc de 4 octets redonne le bloc de depart
 static void test_blocs(void){
     printf("\n--- blocs ---\n");
     rsaKey_t pub, priv;
@@ -200,10 +170,7 @@ static void test_blocs(void){
              "\"aaaa\" et \"aaab\" donnent des chiffres differents");
 }
 
-/**
- * \brief Validation du pipeline fichier : padding, structure binaire et robustesse.
- * \note Structure attendue du fichier chiffré : Magic/Taille (8 octets) + N * 8 octets.
- */
+/// fichiers : remplissage du dernier bloc, format du fichier chiffre, fichiers abimes
 static void test_fichiers(void){
     printf("\n--- fichiers ---\n");
     rsaKey_t pub, priv;
@@ -263,7 +230,7 @@ static void test_fichiers(void){
     // erreurs
     FILE *f = fopen("t2_chiffre.bin", "rb");
     uint8_t tout[256];
-    size_t lus = fread(tout, 1, sizeof tout, f);
+    size_t lus = fread(tout, 1, sizeof(tout), f);
     fclose(f);
     ecrire_octets("t2_tronque.bin", tout, lus - 3);
     verifier(dechiffrer_fichier_blocs("t2_tronque.bin", "t2_dechiffre.bin", priv) == 0, "fichier chiffre tronque refuse");
@@ -277,7 +244,7 @@ static void test_fichiers(void){
     rsaKey_t petite = {3, 33};
     verifier(chiffrer_fichier_blocs("t2_clair.bin", "t2_chiffre.bin", petite) == 0, "clef avec N <= 2^32 refusee");
 
-    // Nettoyage des fichiers temporaires de test
+    // supprimer les fichiers crees par les tests
     remove("t2_clair.bin");
     remove("t2_chiffre.bin");
     remove("t2_chiffre2.bin");
@@ -286,20 +253,18 @@ static void test_fichiers(void){
     remove("t2_tronque.bin");
 }
 
-/**
- * \brief Sérialisation et désérialisation de clés publiques en Base64 et fichiers.
- */
+/// ecrire puis relire une clef publique (base64 et fichier)
 static void test_echange_cles(void){
     printf("\n--- echange des clefs publiques ---\n");
     rsaKey_t pub, priv, relue;
     genKeysGMP(&pub, &priv, MAX_PRIME_GMP);
 
     char texte[64];
-    verifier(cle_vers_base64(pub, texte, sizeof texte) == 1 && strlen(texte) == 24, "clef -> base64 de 24 caracteres");
+    verifier(cle_vers_base64(pub, texte, sizeof(texte)) == 1 && strlen(texte) == 24, "clef -> base64 de 24 caracteres");
     verifier(base64_vers_cle(texte, &relue) == 1 && relue.E == pub.E && relue.N == pub.N, "base64 -> clef identique");
 
     char petit[10];
-    verifier(cle_vers_base64(pub, petit, sizeof petit) == 0, "tableau trop petit refuse");
+    verifier(cle_vers_base64(pub, petit, sizeof(petit)) == 0, "tableau trop petit refuse");
     verifier(base64_vers_cle("SGkh", &relue) == 0, "texte base64 trop court refuse");
 
     verifier(sauver_cle_publique(pub, "t2_pub.txt") == 1, "sauvegarde de la clef publique dans un fichier");
@@ -314,9 +279,7 @@ static void test_echange_cles(void){
     remove("t2_pub.txt");
 }
 
-/* -------------------------------------------------------------------------- */
-/*                                Point d'entrée                              */
-/* -------------------------------------------------------------------------- */
+//Programme principal :
 
 int main(void){
     srand((unsigned)time(NULL));
@@ -329,7 +292,7 @@ int main(void){
     test_fichiers();
     test_echange_cles();
 
-    // Bilan final d'exécution
+    // bilan final
     if (nb_ko == 0){
         printf("\n===== TOUT EST OK (%d tests) =====\n", nb_tests);
     } else {

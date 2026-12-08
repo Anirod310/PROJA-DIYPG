@@ -34,7 +34,10 @@ int main(int argc, char **argv){
 
     //générer et afficher une paire de clés
     if (!strcmp(cmd, "demo")){
-        uint64_t maxp = (argc > 2) ? strtoull(argv[2], NULL, 10) : MAX_PRIME;  //stroull -> convertit une chaîne en entier non signé de type unsigned long long
+        uint64_t maxp = MAX_PRIME;
+        if (argc > 2){
+            maxp = strtoull(argv[2], NULL, 10);   // strtoull : chaine -> entier non signe (unsigned long long)
+        }
         genKeysSures(&kp.pubKey, &kp.privKey, maxp);
         printKeyPair(kp);
         testChiffrementOverflow(maxp);
@@ -42,23 +45,32 @@ int main(int argc, char **argv){
 
     //exécuter les tests
     else if (!strcmp(cmd, "tests")){
-        uint64_t maxp = (argc > 2) ? strtoull(argv[2], NULL, 10) : MAX_PRIME;
+        uint64_t maxp = MAX_PRIME;
+        if (argc > 2){
+            maxp = strtoull(argv[2], NULL, 10);
+        }
         ret = lancer_tous_les_tests(maxp) != 0;
     }
 
     //les dépassements de capacité
     else if (!strcmp(cmd, "overflow")){
-        int essais = (argc > 2) ? atoi(argv[2]) : 30;
+        int essais = 30;
+        if (argc > 2){
+            essais = atoi(argv[2]);
+        }
         const uint64_t paliers[] = {10000, 30000, 60000, 65000, 66000, 70000, 100000,
                                     1000000, 100000000ULL, 2000000000ULL};
         printf("Bilan du depassement (octets 0..255, %d paires par palier)\n", essais);
-        for (size_t i = 0; i < sizeof paliers / sizeof *paliers; i++)
+        for (size_t i = 0; i < sizeof(paliers) / sizeof(*paliers); i++)
             bilanOverflow(paliers[i], essais);
     }
 
     //générer et sauvegarder les clés
     else if (!strcmp(cmd, "genkey") && argc >= 3){
-        uint64_t maxp = (argc > 3) ? strtoull(argv[3], NULL, 10) : MAX_PRIME;
+        uint64_t maxp = MAX_PRIME;
+        if (argc > 3){
+            maxp = strtoull(argv[3], NULL, 10);
+        }
         genKeysSures(&kp.pubKey, &kp.privKey, maxp);
         printKeyPair(kp);
         ret = !saveKeytoFile(kp, argv[2]);

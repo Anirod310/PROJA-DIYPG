@@ -4,7 +4,7 @@
 #define INTERPRETE_H
 
 #include <inttypes.h>
-#include "phase2.h"
+#include "phase4.h"
 
 #define TAILLE_ID          32
 #define TAILLE_TYPE        8

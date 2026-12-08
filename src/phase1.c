@@ -67,7 +67,7 @@ int saveKeytoFile(keyPair_t keyP, const char *filename){
         return 0;
     }
 
-    size_t w = fwrite(&keyP, sizeof keyP, 1, f);
+    size_t w = fwrite(&keyP, sizeof(keyP), 1, f);
 
     fclose(f);
     return w == 1;// 1 = OK, 0 = echec
@@ -82,7 +82,7 @@ int loadKeytoprog(keyPair_t *keyP, const char *filename){// pointeur pour recup 
         return 0;
     }
 
-    size_t r = fread(keyP, sizeof *keyP, 1, f);
+    size_t r = fread(keyP, sizeof(*keyP), 1, f);
 
     fclose(f);
     return r == 1;
@@ -108,7 +108,11 @@ int testChiffrementOverflow(uint64_t max_prime_test){
             fails++;
         }
     }
-    printf(fails ? "%d echecs\n" : "Tout est OK\n", fails);
+    if (fails > 0){
+        printf("%d echecs\n", fails);
+    } else {
+        printf("Tout est OK\n");
+    }
     return fails;
 }
 
@@ -305,7 +309,12 @@ static unsigned char* lire_tout(const char *nom, size_t *len){
         return NULL;
     }
 
-    unsigned char *buf = malloc(taille > 0 ? (size_t)taille : 1);   //Réserver de la mémoire
+    // reserver la memoire (au moins 1 octet, meme pour un fichier vide)
+    size_t aReserver = 1;
+    if (taille > 0){
+        aReserver = (size_t)taille;
+    }
+    unsigned char *buf = malloc(aReserver);
 
     if (!buf) {
         fclose(f);
@@ -364,15 +373,17 @@ int base64_vers_fichier(const char *src, const char *dst) {
         return 0;
     }
 
-    //enlever les retours à la ligne à la fin au cas ou
-    while (lgTexte > 0) {
-        unsigned char dernier = texte[lgTexte - 1];
-        if (dernier == '\n' || dernier == '\r') {
-            lgTexte = lgTexte - 1;  // on raccourcit d'un caractère pour l'enlever
-        } else {
-            break;             
+    //enlever les retours à la ligne et les espaces, où qu'ils soient
+    //(à partir de la phase 2, bin-2b64 coupe le texte en lignes de 76 caractères)
+    size_t j = 0;
+    for (size_t i = 0; i < lgTexte; i++) {
+        unsigned char c = texte[i];
+        if (c != '\n' && c != '\r' && c != ' ' && c != '\t') {
+            texte[j] = c;      // on garde le caractère
+            j++;
         }
     }
+    lgTexte = j;
 
     //décoder
     size_t lgBinaire;

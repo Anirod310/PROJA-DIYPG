@@ -56,3 +56,9 @@ dkms.conf
 
 # VS Code
 .vscode/
+*.diypg
+requetes_ac.txt
+bin/
+build/
+log.txt
+*.zip

@@ -24,10 +24,6 @@ int    base64_valide(const char *texte, size_t lg);
 int binaire_vers_base64(const char *src, const char *dst);
 int base64_vers_binaire(const char *src, const char *dst);
 
-// Alias pour compatibilite avec tests_phase2.c et interprete.c
-#define fichier_vers_base64 binaire_vers_base64
-#define base64_vers_fichier base64_vers_binaire
-
 /* ---------- echange des clefs publiques (point 4.d de la phase 2) ---------- */
 int  cle_vers_base64(rsaKey_t cle, char *texte, size_t taille_max);
 int  base64_vers_cle(const char *texte, rsaKey_t *cle);

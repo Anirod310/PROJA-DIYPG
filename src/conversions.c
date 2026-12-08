@@ -238,7 +238,7 @@ int cle_vers_base64(rsaKey_t cle, char *texte, size_t taille_max){
 /// \returns 1 si tout va bien, 0 si le texte n'est pas une clef valide
 int base64_vers_cle(const char *texte, rsaKey_t *cle){
     char copie[64];
-    if (strlen(texte) >= sizeof copie){
+    if (strlen(texte) >= sizeof(copie)){
         return 0;
     }
     strcpy(copie, texte);
@@ -287,7 +287,7 @@ void empreinte_cle(rsaKey_t cle, char *empreinte){
 int sauver_cle_publique(rsaKey_t cle, const char *fichier){
     char texte[TAILLE_CLE_B64];
     char empreinte[TAILLE_EMPREINTE];
-    if (cle_vers_base64(cle, texte, sizeof texte) == 0){
+    if (cle_vers_base64(cle, texte, sizeof(texte)) == 0){
         return 0;
     }
     empreinte_cle(cle, empreinte);
@@ -340,8 +340,8 @@ int charger_cle_publique(const char *fichier, rsaKey_t *cle){
     char empreinte_lue[64];
     int ok = 1;
     if (strstr(texte, ENTETE_CLE_PUBLIQUE) == NULL
-        || lire_champ(texte, "cle :", b64, sizeof b64) == 0
-        || lire_champ(texte, "empreinte :", empreinte_lue, sizeof empreinte_lue) == 0){
+        || lire_champ(texte, "cle :", b64, sizeof(b64)) == 0
+        || lire_champ(texte, "empreinte :", empreinte_lue, sizeof(empreinte_lue)) == 0){
         fprintf(stderr, "%s : ce n'est pas un fichier de clef publique DIYPG\n", fichier);
         ok = 0;
     } else if (base64_vers_cle(b64, cle) == 0){

@@ -1,14 +1,3 @@
-/**
- * \file tests_phase3.c
- * \brief Banc de tests unitaires et d'intégration pour la Phase 3 (REPL & Trousseau).
- * \details Validation de l'interpréteur de commandes (V1.1 et V2), de la gestion des
- *          contacts et métadonnées, du chiffrement symétrique du trousseau et de
- *          la conformité des permissions POSIX (chmod 0600).
- *
- * \author Étudiant L3 Informatique
- * \date Novembre 2026
- */
-
 /// \file tests_phase3.c
 /// \brief tests de la phase 3 : commandes de l'interprete (V1.1 et V2) et sauvegarde chiffree
 /// un test = une verification affichee ([OK] ou [KO])
@@ -18,17 +7,11 @@
 
 FILE *logfp;   // utilise par les fonctions fournies
 
-/* -------------------------------------------------------------------------- */
-/*                     Compteurs et métriques de test                         */
-/* -------------------------------------------------------------------------- */
+//Compteurs :
 static int nb_tests = 0;
 static int nb_ko = 0;
 
-/**
- * \brief Évalue une assertion et met à jour le bilan d'exécution.
- * \param condition Prédicat booléen (1 si succès, 0 sinon).
- * \param nom Libellé descriptif du test unitaire.
- */
+/// affiche [OK] ou [KO] selon la condition et compte les echecs
 static void verifier(int condition, const char *nom){
     nb_tests++;
     if (condition){
@@ -39,16 +22,14 @@ static void verifier(int condition, const char *nom){
     }
 }
 
-/* -------------------------------------------------------------------------- */
-/*                       Harnais d'exécution du REPL                          */
-/* -------------------------------------------------------------------------- */
+//Execution d'une commande de l'interprete :
 
 /// execute une commande de l'interprete
 /// \param reponses : ce que l'utilisateur taperait dans les menus (mot de passe, nom...), "" si rien
 static int cmd(trousseau_t *t, const char *commande, const char *reponses){
     char ligne[512];
-    strncpy(ligne, commande, sizeof ligne - 1);
-    ligne[sizeof ligne - 1] = '\0';
+    strncpy(ligne, commande, sizeof(ligne) - 1);
+    ligne[sizeof(ligne) - 1] = '\0';
 
     // les reponses sont mises dans un fichier temporaire, lu a la place du clavier
     FILE *entree = tmpfile();
@@ -61,9 +42,7 @@ static int cmd(trousseau_t *t, const char *commande, const char *reponses){
     return code;
 }
 
-/* -------------------------------------------------------------------------- */
-/*                       Utilitaires système et fichiers                      */
-/* -------------------------------------------------------------------------- */
+//Outils :
 
 static void ecrire_texte(const char *fichier, const char *texte){
     FILE *f = fopen(fichier, "wb");
@@ -113,14 +92,9 @@ static int fichier_contient(const char *fichier, const char *texte){
     return trouve;
 }
 
-/* -------------------------------------------------------------------------- */
-/*                          Suites de tests fonctionnels                      */
-/* -------------------------------------------------------------------------- */
+//Tests :
 
-/**
- * \brief Validation des commandes de gestion de clés (V1.1).
- * \details Couvre l'unicité des alias, le parsing des arguments et l'affichage.
- */
+/// commandes de gestion des clefs (V1.1)
 static void test_cles(trousseau_t *t){
     printf("\n--- V1.1 : clefs ---\n");
     verifier(cmd(t, "newkeys moi crypt", "") == COMMANDE_OK, "newkeys moi crypt");
@@ -140,10 +114,7 @@ static void test_cles(trousseau_t *t){
     verifier(cmd(t, "show moi bidon", "") == COMMANDE_ERREUR, "show avec une option inconnue");
 }
 
-/**
- * \brief Validation des pipelines de chiffrement/déchiffrement et conversions.
- * \details Vérifie le filtrage selon le type d'usage ('crypt' vs 'sign').
- */
+/// commandes crypt, uncrypt et conversions base64
 static void test_chiffrement(trousseau_t *t){
     printf("\n--- V1.1 : chiffrement ---\n");
     ecrire_texte("t3_clair.txt", "Message secret pour la phase 3, avec des accents : é à ç €\n");
@@ -164,10 +135,7 @@ static void test_chiffrement(trousseau_t *t){
     verifier(cmd(t, "savepub inconnue t3_pub2.txt", "") == COMMANDE_ERREUR, "savepub sur une clef inconnue");
 }
 
-/**
- * \brief Validation de l'annuaire de contacts et des clés publiques distantes (V2).
- * \details Gestion des clés multiples par contact et résolution des ambiguïtés.
- */
+/// annuaire : contacts et leurs clefs publiques (V2)
 static void test_contacts(trousseau_t *t){
     printf("\n--- V2 : contacts ---\n");
     verifier(cmd(t, "addcontact alice", "Durand\nAlice\nvoisine\n") == COMMANDE_OK, "addcontact alice");
@@ -202,10 +170,7 @@ static void test_contacts(trousseau_t *t){
     verifier(cmd(t, "crypt t3_clair.txt t3_chiffre.bin alice", "") == COMMANDE_OK, "crypt alice : une seule clef crypt, plus besoin de preciser");
 }
 
-/**
- * \brief Validation de la persistance sécurisée du trousseau (.diypg).
- * \details Vérifie la confidentialité au repos, le mot de passe et le masque POSIX 0600.
- */
+/// sauvegarde chiffree du trousseau (save / load)
 static void test_sauvegarde(trousseau_t *t){
     printf("\n--- sauvegarde ---\n");
     rsaKey_t pub_moi = t->cles[0].cles.pubKey;
@@ -237,9 +202,7 @@ static void test_sauvegarde(trousseau_t *t){
     verifier(cmd(t, "save t3_trousseau.diypg", "\n") == COMMANDE_ERREUR, "mot de passe vide refuse");
 }
 
-/**
- * \brief Validation des cas limites du parser CLI (entrées vides, aide, sortie).
- */
+/// cas particuliers : ligne vide, commande inconnue, help, quit
 static void test_divers(trousseau_t *t){
     printf("\n--- divers ---\n");
     verifier(cmd(t, "", "") == COMMANDE_OK, "ligne vide ignoree");
@@ -248,9 +211,7 @@ static void test_divers(trousseau_t *t){
     verifier(cmd(t, "quit", "") == COMMANDE_QUITTER, "quit");
 }
 
-/* -------------------------------------------------------------------------- */
-/*                                Point d'entrée                              */
-/* -------------------------------------------------------------------------- */
+//Programme principal :
 
 int main(void){
     srand((unsigned)time(NULL));
@@ -266,14 +227,14 @@ int main(void){
     test_sauvegarde(&t);
     test_divers(&t);
 
-    // Bilan final d'exécution
+    // bilan final
     if (nb_ko == 0){
         printf("\n===== TOUT EST OK (%d tests) =====\n", nb_tests);
     } else {
         printf("\n===== ECHEC : %d test(s) sur %d en echec =====\n", nb_ko, nb_tests);
     }
 
-    // Nettoyage des artefacts temporaires
+    // supprimer les fichiers crees par les tests
     remove("t3_clair.txt");
     remove("t3_chiffre.bin");
     remove("t3_chiffre2.bin");

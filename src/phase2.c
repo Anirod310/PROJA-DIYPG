@@ -10,13 +10,13 @@
 /// (mpz_set_ui prend un unsigned long, qui ne fait que 32 bits sous Windows :
 /// mpz_import marche partout)
 void mpz_set_u64(mpz_t z, uint64_t v){
-    mpz_import(z, 1, -1, sizeof v, 0, 0, &v);
+    mpz_import(z, 1, -1, sizeof(v), 0, 0, &v);
 }
 
 /// renvoie la valeur d'un nombre GMP qui tient sur 64 bits
 uint64_t mpz_get_u64(const mpz_t z){
     uint64_t v = 0;                       // si z vaut 0, mpz_export n'ecrit rien
-    mpz_export(&v, NULL, -1, sizeof v, 0, 0, z);
+    mpz_export(&v, NULL, -1, sizeof(v), 0, 0, z);
     return v;
 }
 
